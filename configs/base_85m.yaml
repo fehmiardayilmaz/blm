@@ -1,0 +1,38 @@
+# TEMPLATE, NOT RUN YET: ~85M non-embedding parameters on a FineWeb-Edu subset.
+# Batch size, steps and the number of documents are first guesses; measure
+# tokens/s with a short run (train.max_steps=200) before starting a long one.
+run_name: base_85m
+
+model:
+  d_model: 768
+  n_layers: 12
+  n_heads: 12
+  max_seq_len: 512
+
+data:
+  dataset: HuggingFaceFW/fineweb-edu
+  dataset_config: sample-10BT
+  text_field: text
+  train_split: train
+  val_split: null           # the dataset has no validation split ...
+  val_docs: 2000            # ... so the first 2000 documents are held out
+  streaming: true           # read only as many documents as we need
+  max_train_docs: 500000    # very roughly 0.5B tokens
+  tokenizer: bpe
+  vocab_size: 16384
+  tokenizer_train_docs: 100000
+  dir: data/fineweb_edu_500k_bpe16k
+
+train:
+  batch_size: 32            # 32 x 2 x 512 = 32,768 tokens per step
+  grad_accum: 2
+  max_steps: 16000
+  lr: 6.0e-4
+  min_lr: 6.0e-5
+  warmup_steps: 1000
+  eval_interval: 500
+  max_hours: 11
+
+wandb:
+  mode: online
+  project: lm-from-scratch

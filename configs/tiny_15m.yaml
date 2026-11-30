@@ -1,0 +1,41 @@
+# First baseline: ~14M non-embedding parameters on TinyStories.
+# One pass over the data is roughly 15k steps (the script prints the exact number of epochs).
+run_name: tiny_15m
+
+model:
+  d_model: 384
+  n_layers: 8
+  n_heads: 6
+  max_seq_len: 256        # TinyStories stories are short; most fit in 256 tokens
+  ffn_type: swiglu
+  dropout: 0.0
+  tie_embeddings: true
+
+data:
+  dataset: roneneldan/TinyStories
+  text_field: text
+  train_split: train
+  val_split: validation
+  tokenizer: bpe          # our own BPE; set to gpt2 for the pretrained 50k vocabulary
+  vocab_size: 8192
+  tokenizer_train_docs: 200000
+  dir: data/tinystories_bpe8k
+
+train:
+  batch_size: 128         # 128 x 256 = 32,768 tokens per step
+  grad_accum: 1
+  max_steps: 15000
+  lr: 6.0e-4
+  min_lr: 6.0e-5
+  warmup_steps: 500
+  weight_decay: 0.1
+  grad_clip: 1.0
+  eval_interval: 500
+  eval_batches: 50
+  log_interval: 50
+  max_hours: 11           # stop with a checkpoint before Kaggle's session limit
+
+wandb:
+  mode: online
+  project: lm-from-scratch
+  entity: null            # set to the team name once the wandb team exists

@@ -1,0 +1,7 @@
+torch>=2.3
+numpy
+datasets
+tokenizers
+pyyaml
+wandb
+pytest
