@@ -23,6 +23,9 @@ class DataConfig:
     dataset_config: str | None = None
     data_files: dict | None = None
     text_field: str = "text"
+    # If set, each document is built as text_template.format(**row), e.g.
+    # "Question: {question}\nAnswer:\n{code}". Overrides text_field.
+    text_template: str | None = None
     train_split: str = "train"
     # None -> the first `val_docs` documents of the train split become validation.
     val_split: str | None = "validation"
@@ -32,6 +35,8 @@ class DataConfig:
     # "bpe" -> train our own byte-level BPE; "gpt2" -> pretrained GPT-2 vocabulary.
     tokenizer: str = "bpe"
     vocab_size: int = 8192
+    # True -> every digit is its own token (helps arithmetic); bpe tokenizer only.
+    split_digits: bool = False
     tokenizer_train_docs: int = 200_000
     # Where the tokenizer and token files are written (relative to LM_WORKDIR).
     dir: str = "data/tinystories_bpe8k"
