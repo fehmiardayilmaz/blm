@@ -1,0 +1,54 @@
+# MoE (4 experts, top-2) trained on TinyGSM (question -> Python solution), ~2 h on one T4.
+# The dataset has one split and 11.8M rows, so the first 2000 documents are held out
+# for validation and only the first max_train_docs are read (streaming).
+# max_steps is a first guess: run a 200-step speed test and use
+#   max_steps = tokens_per_sec * 7200 * 0.9 / 32768
+run_name: tinygsm_moe_2h
+
+model:
+  d_model: 384
+  n_layers: 8
+  n_heads: 6
+  max_seq_len: 512          # solutions are longer than TinyStories (check the token stats data.py prints)
+  ffn_type: moe
+  dropout: 0.0
+  tie_embeddings: true
+  n_experts: 4
+  moe_top_k: 2
+
+data:
+  dataset: TinyGSM/TinyGSM
+  text_template: "Question: {question}\nAnswer:\n{code}"
+  train_split: train
+  val_split: null
+  val_docs: 2000
+  streaming: true
+  max_train_docs: 800000    # ~0.2-0.25B tokens; adjust after seeing the token count
+  tokenizer: bpe
+  vocab_size: 8192
+  split_digits: true
+  tokenizer_train_docs: 100000
+  dir: data/tinygsm_bpe8k
+
+train:
+  batch_size: 32            # 32 x 2 x 512 = 32,768 tokens per step
+  grad_accum: 2
+  max_steps: 6000
+  lr: 6.0e-4
+  min_lr: 6.0e-5
+  warmup_steps: 300
+  weight_decay: 0.1
+  grad_clip: 1.0
+  aux_loss_weight: 0.01
+  compile: false
+  eval_interval: 500
+  eval_batches: 50
+  log_interval: 50
+  max_hours: 2.5
+  sample_prompt: "Question: Tom has 5 apples and buys 3 more. How many apples does he have?\nAnswer:\n"
+  sample_tokens: 150
+
+wandb:
+  mode: online
+  project: lm-from-scratch
+  entity: null
