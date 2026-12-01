@@ -82,7 +82,7 @@ def iter_texts(cfg: DataConfig, which: str):
             docs = islice(docs, cfg.val_docs, None)
             limit = cfg.max_train_docs
     for row in islice(docs, limit):
-        text = row[cfg.text_field]
+        text = cfg.text_template.format(**row) if cfg.text_template else row[cfg.text_field]
         if text and text.strip():
             yield text
 
@@ -92,12 +92,16 @@ def iter_texts(cfg: DataConfig, which: str):
 # --------------------------------------------------------------------------- #
 
 
-def train_bpe(texts, vocab_size: int):
+def train_bpe(texts, vocab_size: int, split_digits: bool = False):
     """Train a byte-level BPE tokenizer (same family as GPT-2's) from scratch."""
     from tokenizers import Tokenizer, decoders, models, pre_tokenizers, trainers
 
     tok = Tokenizer(models.BPE())
-    tok.pre_tokenizer = pre_tokenizers.ByteLevel(add_prefix_space=False)
+    byte_level = pre_tokenizers.ByteLevel(add_prefix_space=False)
+    if split_digits:
+        tok.pre_tokenizer = pre_tokenizers.Sequence([pre_tokenizers.Digits(individual_digits=True), byte_level])
+    else:
+        tok.pre_tokenizer = byte_level
     tok.decoder = decoders.ByteLevel()
     trainer = trainers.BpeTrainer(
         vocab_size=vocab_size,
@@ -148,7 +152,7 @@ def prepare(cfg: DataConfig) -> dict:
 
     if cfg.tokenizer == "bpe":
         print(f"training BPE tokenizer (vocab {cfg.vocab_size}) on up to {cfg.tokenizer_train_docs} docs ...")
-        tok = train_bpe(islice(iter_texts(cfg, "train"), cfg.tokenizer_train_docs), cfg.vocab_size)
+        tok = train_bpe(islice(iter_texts(cfg, "train"), cfg.tokenizer_train_docs), cfg.vocab_size, cfg.split_digits)
     elif cfg.tokenizer == "gpt2":
         from tokenizers import Tokenizer
 
