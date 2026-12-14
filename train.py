@@ -80,17 +80,21 @@ def build_optimizer(model: torch.nn.Module, cfg, device: torch.device) -> torch.
 
 
 @torch.no_grad()
-def evaluate(model, data: TokenData, cfg, autocast) -> float:
-    """Mean per-token loss over the fixed validation windows."""
-    model.eval()
+def evaluate(model, data: TokenData, cfg, autocast) -> tuple[float, dict]:
+    """Mean per-token loss and expert utilization over fixed validation windows."""
+    raw = model._orig_mod if hasattr(model, "_orig_mod") else model
+    raw.eval()
+    raw.set_expert_tracking(True, reset=True)
     total, count = 0.0, 0
     for x, y in data.val_batches(cfg.batch_size, cfg.eval_batches):
         with autocast():
             _, loss = model(x, y)
         total += loss.item() * x.numel()
         count += x.numel()
-    model.train()
-    return total / count
+    expert_report = raw.get_expert_report()
+    raw.set_expert_tracking(False)
+    raw.train()
+    return total / count, expert_report
 
 
 def save_atomic(obj: dict, path: Path) -> None:
@@ -184,6 +188,12 @@ def main(cfg: Config) -> dict:
     model = torch.compile(raw_model) if tc.compile else raw_model
     model.train()
 
+    print(
+        f"parameters : {counts['non_embedding'] / 1e6:.2f}M non-embedding, "
+        f"{counts['embedding'] / 1e6:.2f}M embedding | "
+        f"ACTIVE: {counts['active_non_embedding'] / 1e6:.2f}M non-emb ({counts['active_total'] / 1e6:.2f}M total)"
+    )
+
     # ---- bookkeeping ----
     with open(out_dir / "config.yaml", "w") as f:
         yaml.safe_dump(cfg.to_dict(), f, sort_keys=False)
@@ -220,8 +230,8 @@ def main(cfg: Config) -> dict:
     def peak_mem_gb() -> float:
         return torch.cuda.max_memory_allocated() / 1e9 if device.type == "cuda" else 0.0
 
-    def checkpoint_and_eval() -> float:
-        val_loss = evaluate(model, data, tc, autocast)
+def checkpoint_and_eval() -> float:
+        val_loss, expert_report = evaluate(model, data, tc, autocast)
         row = {
             "step": state["step"],
             "tokens_seen": state["tokens_seen"],
@@ -231,6 +241,10 @@ def main(cfg: Config) -> dict:
         }
         log(row)
         print(f"step {state['step']:>6} | val loss {val_loss:.4f} | val ppl {math.exp(val_loss):.2f}")
+        if expert_report:
+            for layer_name, stats in expert_report.items():
+                sel = " ".join(f"E{i}:{p:4.1f}%" for i, p in enumerate(stats["selection_pct"]))
+                print(f"   {layer_name}: {sel}")
 
         # Sample text so progress can also be judged by eye.
         prompt_ids = torch.tensor([tokenizer.encode(tc.sample_prompt).ids], device=device)
