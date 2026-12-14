@@ -40,6 +40,8 @@ class DataConfig:
     tokenizer_train_docs: int = 200_000
     # Where the tokenizer and token files are written (relative to LM_WORKDIR).
     dir: str = "data/tinystories_bpe8k"
+    # True -> openai/gsm8k train setini Python çözüm formatına çevirip eğitim verisine karıştırır
+    mix_gsm8k: bool = False
 
 
 @dataclass
