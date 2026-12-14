@@ -61,6 +61,21 @@ def _load_split(cfg: DataConfig, split: str):
         streaming=cfg.streaming,
     )
 
+def _gsm8k_to_python_doc(row: dict) -> str:
+    """GSM8K doğal dil çözümündeki <<hesap=sonuc>> adımlarını Python fonksiyonuna çevirir."""
+    import re
+    q = row["question"].strip()
+    ans_body, _, final_part = row["answer"].partition("####")
+    final_num = final_part.strip().replace(",", "")
+    calcs = re.findall(r"<<([^=]+)=([^>]+)>>", ans_body)
+    lines = ["def simple_math_problem():"]
+    for idx, (expr, _) in enumerate(calcs, start=1):
+        clean_expr = expr.replace(",", "").strip()
+        lines.append(f"    step_{idx} = {clean_expr}")
+    lines.append(f"    result = {final_num}")
+    lines.append("    return result")
+    return f"Question: {q}\nAnswer:\n" + "\n".join(lines)
+
 
 def iter_texts(cfg: DataConfig, which: str):
     """Yield raw document strings for which = "train" or "val"."""
@@ -72,7 +87,6 @@ def iter_texts(cfg: DataConfig, which: str):
             docs = iter(_load_split(cfg, cfg.train_split))
             limit = cfg.max_train_docs
     else:
-        # No validation split: hold out the first `val_docs` train documents.
         if not cfg.val_docs:
             raise ValueError("data.val_docs must be set when data.val_split is null")
         docs = iter(_load_split(cfg, cfg.train_split))
@@ -81,10 +95,24 @@ def iter_texts(cfg: DataConfig, which: str):
         else:
             docs = islice(docs, cfg.val_docs, None)
             limit = cfg.max_train_docs
-    for row in islice(docs, limit):
+
+    gsm8k_iter = None
+    if which == "train" and getattr(cfg, "mix_gsm8k", False):
+        from datasets import load_dataset
+        gsm_ds = list(load_dataset("openai/gsm8k", "main", split="train"))
+        def _cycle_gsm():
+            while True:
+                for r in gsm_ds:
+                    yield _gsm8k_to_python_doc(r)
+        gsm8k_iter = _cycle_gsm()
+
+    for step_i, row in enumerate(islice(docs, limit)):
         text = cfg.text_template.format(**row) if cfg.text_template else row[cfg.text_field]
         if text and text.strip():
             yield text
+        # Her 6 TinyGSM dökümanında 1 GSM8K PoT örneği karıştır (~%14 oran)
+        if gsm8k_iter is not None and (step_i + 1) % 6 == 0:
+            yield next(gsm8k_iter)
 
 
 # --------------------------------------------------------------------------- #
