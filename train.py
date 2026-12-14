@@ -230,7 +230,7 @@ def main(cfg: Config) -> dict:
     def peak_mem_gb() -> float:
         return torch.cuda.max_memory_allocated() / 1e9 if device.type == "cuda" else 0.0
 
-def checkpoint_and_eval() -> float:
+    def checkpoint_and_eval() -> float:
         val_loss, expert_report = evaluate(model, data, tc, autocast)
         row = {
             "step": state["step"],
