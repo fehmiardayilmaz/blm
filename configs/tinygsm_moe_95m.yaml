@@ -1,0 +1,52 @@
+run_name: tinygsm_moe_95m
+
+model:
+  d_model: 512
+  n_layers: 8
+  n_heads: 8
+  max_seq_len: 512
+  ffn_hidden: 704           # 8 katman x 10 expert ile tam 94.95M non-embedding parametre
+  ffn_type: moe
+  dropout: 0.0
+  tie_embeddings: true
+  n_experts: 10
+  moe_top_k: 2
+  z_loss_weight: 0.001
+
+data:
+  dataset: TinyGSM/TinyGSM
+  text_template: "Question: {question}\nAnswer:\n{code}"
+  train_split: train
+  val_split: null
+  val_docs: 2000
+  streaming: true
+  max_train_docs: 1200000
+  mix_gsm8k: true           # GSM8K train sorularını Python formatında karıştırır
+  tokenizer: bpe
+  vocab_size: 8192
+  split_digits: true
+  tokenizer_train_docs: 100000
+  dir: data/tinygsm_mix_bpe8k
+
+train:
+  batch_size: 32
+  grad_accum: 2             # 32 x 2 x 512 = 32,768 tokens/step
+  max_steps: 12000
+  lr: 5.0e-4
+  min_lr: 5.0e-5
+  warmup_steps: 500
+  weight_decay: 0.1
+  grad_clip: 1.0
+  aux_loss_weight: 0.01
+  compile: false
+  eval_interval: 500
+  eval_batches: 50
+  log_interval: 50
+  max_hours: 11
+  sample_prompt: "Question: Tom has 5 apples and buys 3 more. How many apples does he have?\nAnswer:\n"
+  sample_tokens: 150
+
+wandb:
+  mode: online
+  project: lm-from-scratch
+  entity: null
